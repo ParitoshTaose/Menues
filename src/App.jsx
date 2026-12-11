@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import Landing from './pages/Landing.jsx'
 import JoinQueue from './pages/JoinQueue.jsx'
@@ -6,15 +7,23 @@ import QueueTracker from './pages/QueueTracker.jsx'
 import MenuPage from './pages/MenuPage.jsx'
 import TableOrder from './pages/TableOrder.jsx'
 import OrderTracking from './pages/OrderTracking.jsx'
-import Staff from './pages/Staff.jsx'
-import Kitchen from './pages/Kitchen.jsx'
-import Analytics from './pages/Analytics.jsx'
-import HowItWorks from './pages/HowItWorks.jsx'
-import { AdminInventory, AdminPrepAI, AdminFloorPlan, AdminLoyalty } from './pages/AdminOps.jsx'
-import { AdminMenu, AdminOverview, AdminSettings, AdminTables } from './pages/Admin.jsx'
+const Staff = lazy(() => import('./pages/Staff.jsx'))
+const Kitchen = lazy(() => import('./pages/Kitchen.jsx'))
+const Analytics = lazy(() => import('./pages/Analytics.jsx'))
+const HowItWorks = lazy(() => import('./pages/HowItWorks.jsx'))
+const named = (loader, name) => lazy(() => loader().then((m) => ({ default: m[name] })))
+const AdminInventory = named(() => import('./pages/AdminOps.jsx'), 'AdminInventory')
+const AdminPrepAI = named(() => import('./pages/AdminOps.jsx'), 'AdminPrepAI')
+const AdminFloorPlan = named(() => import('./pages/AdminOps.jsx'), 'AdminFloorPlan')
+const AdminLoyalty = named(() => import('./pages/AdminOps.jsx'), 'AdminLoyalty')
+const AdminMenu = named(() => import('./pages/Admin.jsx'), 'AdminMenu')
+const AdminOverview = named(() => import('./pages/Admin.jsx'), 'AdminOverview')
+const AdminSettings = named(() => import('./pages/Admin.jsx'), 'AdminSettings')
+const AdminTables = named(() => import('./pages/Admin.jsx'), 'AdminTables')
 
 export default function App() {
   return (
+    <Suspense fallback={<div className="p-6 text-center text-sm text-slate-500">Loading…</div>}>
     <Routes>
       <Route path="/" element={<Landing />} />
       <Route path="/join-queue" element={<JoinQueue />} />
@@ -37,5 +46,6 @@ export default function App() {
       <Route path="/how-it-works" element={<HowItWorks />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </Suspense>
   )
 }

@@ -47,6 +47,7 @@ fs.mkdirSync(DATA_DIR, { recursive: true })
 
 const ACCOUNTS = DEMO_ACCOUNTS.map((a) => ({ ...a, pin: env[`${a.role.toUpperCase()}_PIN`] || a.pin }))
 const WEBHOOK = env.POWER_AUTOMATE_WEBHOOK_URL || ''
+const usingDefaultPins = DEMO_ACCOUNTS.some((a) => !env[`${a.role.toUpperCase()}_PIN`])
 
 // Local-only secret for reset/stop scripts. Never sent to a browser.
 if (!fs.existsSync(SECRET_FILE)) fs.writeFileSync(SECRET_FILE, crypto.randomBytes(24).toString('hex'), { mode: 0o600 })
@@ -227,10 +228,15 @@ function scrubResult(role, name, result) {
 
 const logins = new Map() // cookie token → { role, username, at }
 const LOGIN_TTL = 12 * 3600 * 1000
+setInterval(() => {
+  const now = Date.now()
+  for (const [token, l] of logins) if (now - l.at > LOGIN_TTL) logins.delete(token)
+}, 10 * 60 * 1000).unref()
 
 function cookieOf(req, key) {
   const m = (req.headers.cookie || '').split(';').map((c) => c.trim()).find((c) => c.startsWith(key + '='))
-  return m ? decodeURIComponent(m.slice(key.length + 1)) : null
+  if (!m) return null
+  try { return decodeURIComponent(m.slice(key.length + 1)) } catch { return null }
 }
 function roleOf(req) {
   const t = cookieOf(req, 'dfauth')
@@ -452,10 +458,12 @@ function serveStatic(req, res, pathname) {
     res.writeHead(503, { 'Content-Type': 'text/plain' })
     return res.end('DineFlow has not been built yet. Run: npm run build')
   }
-  let rel = decodeURIComponent(pathname)
+  let rel
+  try { rel = decodeURIComponent(pathname) } catch { res.writeHead(400, { 'Content-Type': 'text/plain' }); return res.end('Bad request') }
+  if (rel.includes('\0')) { res.writeHead(400); return res.end() }
   if (rel === '/kiosk' || rel.startsWith('/kiosk/')) rel = '/kiosk.html' // the kiosk is its own page
   let file = path.normalize(path.join(DIST, rel))
-  if (!file.startsWith(DIST)) { res.writeHead(403); return res.end() } // no path traversal
+  if (file !== DIST && !file.startsWith(DIST + path.sep)) { res.writeHead(403); return res.end() } // no path traversal (also blocks sibling folders like dist-old)
   if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
     if (path.extname(rel)) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Not found') }
     file = path.join(DIST, 'index.html') // single-page-app routes
@@ -497,10 +505,12 @@ server.listen(PORT, HOST, () => {
   console.log(`DineFlow server running on port ${PORT}`)
   console.log(`  local:   http://localhost:${PORT}`)
   lanUrls().forEach((u) => console.log(`  network: ${u}`))
+  if (usingDefaultPins) console.warn('  WARNING: default staff/kitchen/admin PINs are in use. Set STAFF_PIN, KITCHEN_PIN and ADMIN_PIN in .env before using DineFlow outside a classroom demo.')
 })
 
 function shutdown() {
   persistNow()
+  for (const c of clients) { try { c.res.end() } catch { /* already closed */ } }
   try { fs.unlinkSync(PID_FILE) } catch { /* already gone */ }
   process.exit(0)
 }
